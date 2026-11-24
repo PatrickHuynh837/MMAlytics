@@ -35,7 +35,9 @@ def get_soup_with_playwright(
         if selector:
             page.wait_for_selector(
                 selector,
+                state="attached",
                 timeout=timeout
+
             )
 
         html = page.content()
