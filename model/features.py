@@ -507,7 +507,7 @@ LINEAR_FEATURES = [
 TREE_FEATURES = [
 
     # --------------------------
-    # Market / Perception
+    # Market / Perception Ratios
     # --------------------------
 
     "odds_ratio",
@@ -515,7 +515,7 @@ TREE_FEATURES = [
 
 
     # --------------------------
-    # Experience
+    # Experience Ratios
     # --------------------------
 
     "win_ratio",
@@ -524,18 +524,16 @@ TREE_FEATURES = [
 
 
     # --------------------------
-    # Physical Matchup
+    # Physical Ratios
     # --------------------------
 
     "height_ratio",
     "reach_ratio",
     "weight_ratio",
 
-    "age_diff",
-
 
     # --------------------------
-    # Striking
+    # Striking Ratios
     # --------------------------
 
     "slpm_ratio",
@@ -546,14 +544,9 @@ TREE_FEATURES = [
     "strike_efficiency_ratio",
     "damage_resistance_ratio",
 
-    # handcrafted striking interactions
-    "strike_quality_diff",
-    "damage_balance_diff",
-    "reach_striking_advantage",
-
 
     # --------------------------
-    # Grappling
+    # Grappling Ratios
     # --------------------------
 
     "td_avg_ratio",
@@ -564,21 +557,19 @@ TREE_FEATURES = [
 
     "grappling_control_ratio",
 
-    # handcrafted grappling interactions
+
+    # --------------------------
+    # Handcrafted Interactions
+    # --------------------------
+
+    "strike_quality_diff",
+    "damage_balance_diff",
+
     "grappling_control_diff",
     "submission_advantage",
 
-
-    # --------------------------
-    # Physical Interactions
-    # --------------------------
-
+    "reach_striking_advantage",
     "size_advantage",
-
-
-    # --------------------------
-    # Market + Performance
-    # --------------------------
 
     "market_stat_mismatch",
 ]

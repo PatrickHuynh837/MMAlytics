@@ -120,7 +120,8 @@ def run_logistic_regression(
         target,
 
         LogisticRegression(
-            class_weight="balanced",
+            C = 0.001,
+            class_weight= "balanced",
             max_iter=1000,
             random_state=42
         ),
@@ -138,7 +139,7 @@ def run_xgboost(
     test_df,
     features,
     target,
-    scale_pos_weight=None
+    scale_pos_weight=1
 ):
 
     return run_model(
@@ -148,19 +149,19 @@ def run_xgboost(
         target,
 
         XGBClassifier(
-            n_estimators=500,
-            learning_rate=0.05,
-            max_depth=4,
-            subsample=0.8,
-            colsample_bytree=0.8,
-            reg_alpha=0.1,
-            reg_lambda=1.0,
-            min_child_weight=5,
-            gamma=0.1,
-            random_state=42,
-            eval_metric="logloss",
-            scale_pos_weight=scale_pos_weight
-        ),
+    n_estimators=500,
+    learning_rate=0.05,
+    max_depth=4,
+    subsample=0.8,
+    colsample_bytree=0.8,
+    reg_alpha=0.1,
+    reg_lambda=1.0,
+    min_child_weight=5,
+    gamma=0.1,
+    random_state=42,
+    eval_metric="logloss",
+    scale_pos_weight=scale_pos_weight
+),
 
         use_scaler=False
     )
@@ -185,14 +186,16 @@ def run_random_forest(
 
         RandomForestClassifier(
             n_estimators=500,
-            max_depth=6,
-            min_samples_split=10,
-            min_samples_leaf=5,
+            max_depth=4,
+            min_samples_leaf=10,
+            min_samples_split=20,
             max_features="sqrt",
             class_weight="balanced",
             random_state=42,
             n_jobs=-1
         ),
+
+       
 
         use_scaler=False
     )

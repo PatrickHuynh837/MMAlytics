@@ -1,4 +1,6 @@
+
 from preprocessing import *
+
 from features import (
     create_features,
     LINEAR_FEATURES,
@@ -29,15 +31,17 @@ from pathlib import Path
 
 
 # =========================
-# EVALUATION PERIOD
+# EVALUATION PERIODS
 # =========================
 
-EVAL_START = pd.Timestamp("2023-08-15")
-EVAL_END = pd.Timestamp("2026-11-23")
-
-EVAL_END_EXCLUSIVE = (
-    EVAL_END + pd.Timedelta(days=1)
-)
+EVALUATION_PERIODS = [
+    ("2021-01-01", "2021-12-31"),
+    ("2022-01-01", "2022-12-31"),
+    ("2023-01-01", "2023-12-31"),
+    ("2024-01-01", "2024-12-31"),
+    ("2025-01-01", "2025-12-31"),
+    ("2026-01-01", "2026-11-23"),
+]
 
 
 # =========================
@@ -54,7 +58,6 @@ if not DB_URL:
     raise ValueError(
         "DB_URL is missing from environment variables"
     )
-
 
 engine = create_engine(
     DB_URL,
@@ -85,17 +88,14 @@ df["event_date"] = pd.to_datetime(
     df["event_date"]
 )
 
-
-# Keep all historical fights up to the
-# end of the evaluation period.
-#
-# This preserves pre-2023 history while
-# preventing future fights from entering
-# the evaluation dataset.
-
-df = df[
-    df["event_date"] < EVAL_END_EXCLUSIVE
-].copy()
+df = df.dropna(
+    subset=[
+        "event_date",
+        "winner",
+        "fighter_1",
+        "fighter_2"
+    ]
+).copy()
 
 
 # =========================
@@ -123,30 +123,18 @@ df["fight_id"] = df.index
 # =========================
 # BUILD FIGHTER HISTORY
 # =========================
-#
-# IMPORTANT:
-# History is built using the FULL
-# historical dataset.
-#
-# This allows a 2023 fight to use
-# fighter history from 2018-2022,
-# for example.
-# =========================
 
 history = build_fighter_history(df)
-
 
 df = add_fighter_cumulative_features(
     df,
     history
 )
 
-
 df = add_striking_rolling_features(
     df,
     history
 )
-
 
 df = add_grappling_rolling_features(
     df,
@@ -162,62 +150,6 @@ df = create_features(df)
 
 
 # =========================
-# TRAIN / TEST SPLIT
-# =========================
-#
-# TRAIN:
-# Everything before 2023-08-15
-#
-# TEST:
-# 2023-08-15 through 2026-08-15
-#
-# Chronological split.
-# No random sampling.
-# =========================
-
-train_df = df[
-    df["event_date"] < EVAL_START
-].copy()
-
-
-test_df = df[
-    (df["event_date"] >= EVAL_START) &
-    (df["event_date"] < EVAL_END_EXCLUSIVE)
-].copy()
-
-
-# =========================
-# SPLIT INFORMATION
-# =========================
-
-print(
-    "\n================ DATA SPLIT ================\n"
-)
-
-print(
-    f"Training period: "
-    f"{train_df['event_date'].min().date()} "
-    f"-> "
-    f"{train_df['event_date'].max().date()}"
-)
-
-print(
-    f"Evaluation period: "
-    f"{test_df['event_date'].min().date()} "
-    f"-> "
-    f"{test_df['event_date'].max().date()}"
-)
-
-print(
-    f"Training fights: {len(train_df)}"
-)
-
-print(
-    f"Evaluation fights: {len(test_df)}"
-)
-
-
-# =========================
 # EVALUATION FUNCTION
 # =========================
 
@@ -229,9 +161,7 @@ def evaluate_model(
 ):
 
     print(
-        f"\n================ "
-        f"{name.upper()} "
-        f"================\n"
+        f"\n================ {name.upper()} ================\n"
     )
 
     print(
@@ -287,54 +217,130 @@ models = [
     },
 
     {
-        "name": "CatBoost",
-        "function": run_catboost,
-        "features": TREE_FEATURES
-    },
-
-    {
         "name": "Random Forest",
         "function": run_random_forest,
         "features": TREE_FEATURES
-    }
+    },
+
+    # {
+    #     "name": "CatBoost",
+    #     "function": run_catboost,
+    #     "features": TREE_FEATURES
+    # }
 
 ]
 
 
 # =========================
-# RUN MODELS
+# WALK-FORWARD EVALUATION
 # =========================
 
-results = []
+all_results = []
 
 
-for model_info in models:
+for eval_start, eval_end in EVALUATION_PERIODS:
 
-    name = model_info["name"]
+    eval_start = pd.Timestamp(eval_start)
 
-    model_function = model_info["function"]
-
-    features = model_info["features"]
-
-
-    model, acc, preds, probs, y_test = model_function(
-        train_df,
-        test_df,
-        features,
-        "fighter_1_win"
+    eval_end_exclusive = (
+        pd.Timestamp(eval_end)
+        + pd.Timedelta(days=1)
     )
 
 
-    evaluate_model(
-        name,
-        y_test,
-        preds,
-        probs
+    # =========================
+    # TRAIN / TEST SPLIT
+    # =========================
+
+    train_df = df[
+        df["event_date"] < eval_start
+    ].copy()
+
+    test_df = df[
+        (df["event_date"] >= eval_start) &
+        (df["event_date"] < eval_end_exclusive)
+    ].copy()
+
+
+    if train_df.empty or test_df.empty:
+        print(
+            f"\nSkipping {eval_start.year}: "
+            "insufficient data."
+        )
+        continue
+
+
+    # =========================
+    # SPLIT INFORMATION
+    # =========================
+
+    print("\n\n")
+    print("=" * 65)
+
+    print(
+        f"WALK-FORWARD EVALUATION: {eval_start.year}"
+    )
+
+    print("=" * 65)
+
+    print(
+        f"\nTraining period: "
+        f"{train_df['event_date'].min().date()} "
+        f"-> "
+        f"{train_df['event_date'].max().date()}"
+    )
+
+    print(
+        f"Evaluation period: "
+        f"{test_df['event_date'].min().date()} "
+        f"-> "
+        f"{test_df['event_date'].max().date()}"
+    )
+
+    print(
+        f"Training fights: {len(train_df)}"
+    )
+
+    print(
+        f"Evaluation fights: {len(test_df)}"
     )
 
 
-    results.append(
-        {
+    # =========================
+    # RUN MODELS
+    # =========================
+
+    results = []
+
+    for model_info in models:
+
+        name = model_info["name"]
+
+        model_function = model_info["function"]
+
+        features = model_info["features"]
+
+
+        model, acc, preds, probs, y_test = model_function(
+            train_df,
+            test_df,
+            features,
+            "fighter_1_win"
+        )
+
+
+        evaluate_model(
+            name,
+            y_test,
+            preds,
+            probs
+        )
+
+
+        results.append({
+
+            "year": eval_start.year,
+
             "model": name,
 
             "accuracy": accuracy_score(
@@ -352,27 +358,64 @@ for model_info in models:
                 preds,
                 average="macro"
             )
-        }
+
+        })
+
+
+    # =========================
+    # YEARLY MODEL COMPARISON
+    # =========================
+
+    results_df = pd.DataFrame(results)
+
+    print("\n")
+    print("=" * 65)
+
+    print(
+        f"{eval_start.year} MODEL COMPARISON"
+    )
+
+    print("=" * 65)
+
+    print(
+        results_df.sort_values(
+            by="roc_auc",
+            ascending=False
+        ).to_string(index=False)
     )
 
 
+    all_results.extend(results)
+
+
 # =========================
-# MODEL COMPARISON
+# OVERALL MODEL COMPARISON
 # =========================
 
-results = pd.DataFrame(results)
+all_results_df = pd.DataFrame(all_results)
+
+print("\n\n")
+print("=" * 80)
+print("OVERALL WALK-FORWARD MODEL COMPARISON")
+print("=" * 80)
 
 
-print(
-    "\n================ "
-    "MODEL COMPARISON "
-    "================\n"
-)
+if not all_results_df.empty:
 
-
-print(
-    results.sort_values(
-        by="roc_auc",
-        ascending=False
+    overall = (
+        all_results_df
+        .groupby("model")
+        .agg(
+            avg_accuracy=("accuracy", "mean"),
+            avg_roc_auc=("roc_auc", "mean"),
+            avg_f1=("f1(macro)", "mean")
+        )
+        .reset_index()
     )
-)
+
+    print(
+        overall.sort_values(
+            by="avg_roc_auc",
+            ascending=False
+        ).to_string(index=False)
+    )
