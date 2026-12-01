@@ -1,4 +1,7 @@
+
 import pandas as pd
+
+from config import ROLLING_WINDOW
 
 
 # =========================================================
@@ -6,8 +9,15 @@ import pandas as pd
 # =========================================================
 
 def preprocess_ranks(df):
-    df["fighter_1_is_ranked"] = df["fighter_1_rank"].between(0, 15).astype(int)
-    df["fighter_2_is_ranked"] = df["fighter_2_rank"].between(0, 15).astype(int)
+    df = df.copy()
+
+    df["fighter_1_is_ranked"] = (
+        df["fighter_1_rank"].between(0, 15).astype(int)
+    )
+
+    df["fighter_2_is_ranked"] = (
+        df["fighter_2_rank"].between(0, 15).astype(int)
+    )
 
     df["fighter_1_rank"] = df["fighter_1_rank"].fillna(16)
     df["fighter_2_rank"] = df["fighter_2_rank"].fillna(16)
@@ -16,6 +26,8 @@ def preprocess_ranks(df):
 
 
 def preprocess_weight(df):
+    df = df.copy()
+
     weight_map = {
         "Flyweight": 125,
         "Bantamweight": 135,
@@ -91,13 +103,17 @@ def _build_fighter_side_history(df, fighter_num):
         "ctrl_time",
     ]
 
-    columns = shared_columns + [
-        f"fighter_{fighter_num}",
-        f"fighter_{opponent_num}",
-    ] + [
-        f"fighter_{fighter_num}_{column}"
-        for column in fighter_columns
-    ]
+    columns = (
+        shared_columns
+        + [
+            f"fighter_{fighter_num}",
+            f"fighter_{opponent_num}",
+        ]
+        + [
+            f"fighter_{fighter_num}_{column}"
+            for column in fighter_columns
+        ]
+    )
 
     history = df[columns].copy()
 
@@ -122,7 +138,10 @@ def _merge_fighter_features(df, history, feature_columns):
     original fight dataframe for both fighters.
     """
 
+    df = df.copy()
+
     for fighter_num in [1, 2]:
+
         fighter_features = history[
             ["fight_id", "fighter"] + feature_columns
         ].copy()
@@ -149,12 +168,13 @@ def _merge_fighter_features(df, history, feature_columns):
     return df
 
 
-def _add_rolling_features(history, columns, window):
+def _add_rolling_features(history, columns, window=ROLLING_WINDOW):
     """
-    Calculate prior rolling averages for the specified
-    fighter statistics.
+    Calculate prior rolling averages for specified fighter
+    statistics.
 
     shift(1) ensures the current fight is excluded.
+    min_periods=1 allows fewer observations than the window.
     """
 
     history = history.sort_values(
@@ -162,11 +182,12 @@ def _add_rolling_features(history, columns, window):
     ).copy()
 
     for column in columns:
+
         history[f"{column}_roll_{window}"] = (
             history.groupby("fighter")[column]
             .transform(
                 lambda s: s.shift(1).rolling(
-                    window,
+                    window=window,
                     min_periods=1
                 ).mean()
             )
@@ -194,6 +215,7 @@ def build_fighter_history(df):
     )
 
     def time_to_seconds(value):
+
         if pd.isna(value):
             return 0
 
@@ -201,10 +223,12 @@ def build_fighter_history(df):
 
         if len(parts) == 2:
             minutes, seconds = parts
+
             return int(minutes) * 60 + int(seconds)
 
         if len(parts) == 3:
             hours, minutes, seconds = parts
+
             return (
                 int(hours) * 3600
                 + int(minutes) * 60
@@ -229,9 +253,14 @@ def build_fighter_history(df):
 # =========================================================
 
 def add_fighter_cumulative_features(df, history):
+    """
+    Calculate prior cumulative wins, losses, and draws.
+
+    Current fight is excluded using cumsum().shift().
+    """
+
     history = history.copy()
 
-    # Win / Loss / Draw flags
     history["win"] = (
         history["fighter"] == history["winner"]
     ).astype(int)
@@ -241,15 +270,19 @@ def add_fighter_cumulative_features(df, history):
     ).astype(int)
 
     history["loss"] = (
-        (history["win"] == 0) &
-        (history["draw"] == 0)
+        (history["win"] == 0)
+        & (history["draw"] == 0)
     ).astype(int)
 
-    # Prior cumulative statistics
-    result_columns = ["win", "loss", "draw"]
+    result_columns = {
+        "win": "prior_wins",
+        "loss": "prior_losses",
+        "draw": "prior_draws",
+    }
 
-    for column in result_columns:
-        history[f"prior_{column}s"] = (
+    for column, feature_name in result_columns.items():
+
+        history[feature_name] = (
             history.groupby("fighter")[column]
             .transform(
                 lambda s: s.cumsum().shift(fill_value=0)
@@ -258,16 +291,9 @@ def add_fighter_cumulative_features(df, history):
 
     feature_columns = [
         "prior_wins",
-        "prior_losss",
+        "prior_losses",
         "prior_draws",
     ]
-
-    # Correct the loss feature name to match the original output.
-    history = history.rename(
-        columns={"prior_losss": "prior_losses"}
-    )
-
-    feature_columns[1] = "prior_losses"
 
     return _merge_fighter_features(
         df,
@@ -280,7 +306,11 @@ def add_fighter_cumulative_features(df, history):
 # STRIKING FEATURES
 # =========================================================
 
-def add_striking_rolling_features(df, history, window=3):
+def add_striking_rolling_features(
+    df,
+    history,
+    window=ROLLING_WINDOW
+):
 
     striking_columns = [
         "slpm",
@@ -311,7 +341,11 @@ def add_striking_rolling_features(df, history, window=3):
 # GRAPPLING FEATURES
 # =========================================================
 
-def add_grappling_rolling_features(df, history, window=3):
+def add_grappling_rolling_features(
+    df,
+    history,
+    window=ROLLING_WINDOW
+):
 
     grappling_columns = [
         "td_avg",
@@ -327,27 +361,29 @@ def add_grappling_rolling_features(df, history, window=3):
         window
     )
 
-    # Takedown success rate
+    # Prior takedown successes
     td_success = (
         history.groupby("fighter")["takedown_succ"]
         .transform(
             lambda s: s.shift(1).rolling(
-                window,
+                window=window,
                 min_periods=1
-            ).mean()
+            ).sum()
         )
     )
 
+    # Prior takedown attempts
     td_attempts = (
         history.groupby("fighter")["takedown_att"]
         .transform(
             lambda s: s.shift(1).rolling(
-                window,
+                window=window,
                 min_periods=1
-            ).mean()
+            ).sum()
         )
     )
 
+    # Rolling takedown success rate
     history[f"td_success_rate_roll_{window}"] = (
         td_success / (td_attempts + 1e-6)
     )

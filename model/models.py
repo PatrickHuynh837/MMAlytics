@@ -274,8 +274,8 @@ def run_random_forest(
         RandomForestClassifier(
             n_estimators=500,
             max_depth=4,
-            min_samples_leaf=10,
-            min_samples_split=20,
+            min_samples_leaf=0.005,
+            min_samples_split=0.01,
             max_features="sqrt",
             class_weight="balanced",
             random_state=42,

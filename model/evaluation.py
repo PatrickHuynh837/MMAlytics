@@ -72,7 +72,7 @@ AVAILABLE_MODELS = {
     "3": {
         "name": "Random Forest",
         "function": run_random_forest,
-        "features": TREE_FEATURES
+        "features": LINEAR_FEATURES
     },
 
     "4": {
