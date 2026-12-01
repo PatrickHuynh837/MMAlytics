@@ -11,7 +11,10 @@ from models import (
     run_logistic_regression,
     run_xgboost,
     run_random_forest,
-    run_catboost
+    run_catboost,
+    run_voting,
+    run_stacking,
+    run_lightgbm
 )
 
 import pandas as pd
@@ -31,7 +34,7 @@ from pathlib import Path
 
 
 # =========================
-# EVALUATION PERIODS
+# CONFIGURATION
 # =========================
 
 EVALUATION_PERIODS = [
@@ -42,6 +45,146 @@ EVALUATION_PERIODS = [
     ("2025-01-01", "2025-12-31"),
     ("2026-01-01", "2026-11-23"),
 ]
+
+TARGET = "fighter_1_win"
+
+STACKING_SPLITS = 5
+
+
+# =========================
+# MODEL SELECTION
+# =========================
+
+AVAILABLE_MODELS = {
+
+    "1": {
+        "name": "Logistic Regression",
+        "function": run_logistic_regression,
+        "features": LINEAR_FEATURES
+    },
+
+    "2": {
+        "name": "XGBoost",
+        "function": run_xgboost,
+        "features": TREE_FEATURES
+    },
+
+    "3": {
+        "name": "Random Forest",
+        "function": run_random_forest,
+        "features": TREE_FEATURES
+    },
+
+    "4": {
+        "name": "CatBoost",
+        "function": run_catboost,
+        "features": TREE_FEATURES
+    },
+
+    "5": {
+        "name": "LightGBM",
+        "function": run_lightgbm,
+        "features": TREE_FEATURES
+    },
+
+    "6": {
+        "name": "Soft Voting",
+        "function": run_voting,
+        "features": None
+    },
+
+    "7": {
+        "name": "Stacking",
+        "function": run_stacking,
+        "features": None
+    }
+
+}
+
+
+def select_models():
+
+    print("\n")
+    print("=" * 45)
+    print("       MMAlytics Model Selection")
+    print("=" * 45)
+
+    print("\nAvailable models:\n")
+
+    for number, model in AVAILABLE_MODELS.items():
+
+        print(
+            f"{number}. {model['name']}"
+        )
+
+    print("\nEnter model numbers separated by commas.")
+
+    print("Example: 2,3,4")
+
+    print("Enter 'all' to run every model.")
+
+    while True:
+
+        selection = input("\nYour selection: ").strip().lower()
+
+        if selection == "all":
+
+            selected = list(
+                AVAILABLE_MODELS.values()
+            )
+
+            break
+
+        selected_numbers = [
+            number.strip()
+            for number in selection.split(",")
+        ]
+
+        invalid = [
+            number
+            for number in selected_numbers
+            if number not in AVAILABLE_MODELS
+        ]
+
+        if invalid:
+
+            print(
+                f"\nInvalid selection: {invalid}"
+            )
+
+            print("Please try again.")
+
+            continue
+
+        if not selected_numbers:
+
+            print("\nPlease select at least one model.")
+
+            continue
+
+        # Remove duplicate selections while preserving order.
+
+        selected_numbers = list(
+            dict.fromkeys(selected_numbers)
+        )
+
+        selected = [
+            AVAILABLE_MODELS[number]
+            for number in selected_numbers
+        ]
+
+        break
+
+    print("\nSelected models:\n")
+
+    for model in selected:
+
+        print(f"- {model['name']}")
+
+    return selected
+
+
+SELECTED_MODELS = select_models()
 
 
 # =========================
@@ -102,7 +245,7 @@ df = df.dropna(
 # TARGET
 # =========================
 
-df["fighter_1_win"] = (
+df[TARGET] = (
     df["winner"] == df["fighter_1"]
 ).astype(int)
 
@@ -199,36 +342,91 @@ def evaluate_model(
 
 
 # =========================
-# MODELS
+# RUN SELECTED MODEL
 # =========================
 
-models = [
+def run_selected_model(
+    model_info,
+    train_df,
+    test_df,
+    scale_pos_weight
+):
 
-    {
-        "name": "Logistic Regression",
-        "function": run_logistic_regression,
-        "features": LINEAR_FEATURES
-    },
+    name = model_info["name"]
 
-    {
-        "name": "XGBoost",
-        "function": run_xgboost,
-        "features": TREE_FEATURES
-    },
+    model_function = model_info["function"]
 
-    {
-        "name": "Random Forest",
-        "function": run_random_forest,
-        "features": TREE_FEATURES
-    },
+    features = model_info["features"]
 
-    # {
-    #     "name": "CatBoost",
-    #     "function": run_catboost,
-    #     "features": TREE_FEATURES
-    # }
 
-]
+    # Individual models.
+
+    if features is not None:
+
+        model, acc, preds, probs, y_test = model_function(
+            train_df,
+            test_df,
+            features,
+            TARGET
+        )
+
+
+    # Soft voting.
+
+    elif name == "Soft Voting":
+
+        model, acc, preds, probs, y_test = model_function(
+            train_df,
+            test_df,
+            TARGET,
+            scale_pos_weight=scale_pos_weight
+        )
+
+
+    # Stacking.
+
+    elif name == "Stacking":
+
+        model, acc, preds, probs, y_test = model_function(
+            train_df,
+            test_df,
+            TARGET,
+            n_splits=STACKING_SPLITS,
+            scale_pos_weight=scale_pos_weight
+        )
+
+
+    evaluate_model(
+        name,
+        y_test,
+        preds,
+        probs
+    )
+
+
+    return {
+
+        "year": None,
+
+        "model": name,
+
+        "accuracy": accuracy_score(
+            y_test,
+            preds
+        ),
+
+        "roc_auc": roc_auc_score(
+            y_test,
+            probs
+        ),
+
+        "f1(macro)": f1_score(
+            y_test,
+            preds,
+            average="macro"
+        )
+
+    }
 
 
 # =========================
@@ -263,11 +461,26 @@ for eval_start, eval_end in EVALUATION_PERIODS:
 
 
     if train_df.empty or test_df.empty:
+
         print(
             f"\nSkipping {eval_start.year}: "
             "insufficient data."
         )
+
         continue
+
+
+    # Chronological ordering for stacking.
+
+    train_df = train_df.sort_values(
+        "event_date",
+        kind="stable"
+    ).reset_index(drop=True)
+
+    test_df = test_df.sort_values(
+        "event_date",
+        kind="stable"
+    ).reset_index(drop=True)
 
 
     # =========================
@@ -307,59 +520,47 @@ for eval_start, eval_end in EVALUATION_PERIODS:
 
 
     # =========================
-    # RUN MODELS
+    # CLASS BALANCE
+    # =========================
+
+    class_counts = train_df[TARGET].value_counts()
+
+    negative_count = class_counts.get(0, 0)
+    positive_count = class_counts.get(1, 0)
+
+    scale_pos_weight = (
+        negative_count / positive_count
+        if positive_count > 0
+        else 1
+    )
+
+    print("\nTraining class balance:")
+
+    print(class_counts.sort_index())
+
+    print(
+        f"Scale pos weight: {scale_pos_weight:.4f}"
+    )
+
+
+    # =========================
+    # RUN SELECTED MODELS
     # =========================
 
     results = []
 
-    for model_info in models:
+    for model_info in SELECTED_MODELS:
 
-        name = model_info["name"]
-
-        model_function = model_info["function"]
-
-        features = model_info["features"]
-
-
-        model, acc, preds, probs, y_test = model_function(
+        result = run_selected_model(
+            model_info,
             train_df,
             test_df,
-            features,
-            "fighter_1_win"
+            scale_pos_weight
         )
 
+        result["year"] = eval_start.year
 
-        evaluate_model(
-            name,
-            y_test,
-            preds,
-            probs
-        )
-
-
-        results.append({
-
-            "year": eval_start.year,
-
-            "model": name,
-
-            "accuracy": accuracy_score(
-                y_test,
-                preds
-            ),
-
-            "roc_auc": roc_auc_score(
-                y_test,
-                probs
-            ),
-
-            "f1(macro)": f1_score(
-                y_test,
-                preds,
-                average="macro"
-            )
-
-        })
+        results.append(result)
 
 
     # =========================
