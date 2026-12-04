@@ -1,5 +1,6 @@
 
 import pandas as pd
+import numpy as np
 
 from config import ROLLING_WINDOW
 
@@ -44,10 +45,11 @@ def create_physical_features(df):
 # =========================================================
 
 def create_record_features(df):
-    """Create prior record differential features."""
+    """Create prior record and win rate differential features."""
 
     df = df.copy()
 
+    # Career record differentials
     df["win_diff"] = (
         df["fighter_1_prior_wins"]
         - df["fighter_2_prior_wins"]
@@ -61,6 +63,39 @@ def create_record_features(df):
     df["draw_diff"] = (
         df["fighter_1_prior_draws"]
         - df["fighter_2_prior_draws"]
+    )
+
+    # Calculate prior total fights
+    fighter_1_total = (
+        df["fighter_1_prior_wins"]
+        + df["fighter_1_prior_losses"]
+        + df["fighter_1_prior_draws"]
+    )
+
+    fighter_2_total = (
+        df["fighter_2_prior_wins"]
+        + df["fighter_2_prior_losses"]
+        + df["fighter_2_prior_draws"]
+    )
+
+    # Career win rates
+    df["fighter_1_win_rate"] = (
+        df["fighter_1_prior_wins"] / fighter_1_total.replace(0, np.nan)
+    )
+
+    df["fighter_2_win_rate"] = (
+        df["fighter_2_prior_wins"] / fighter_2_total.replace(0, np.nan)
+    )
+
+    # Win rate differential
+    df["win_rate_diff"] = (
+        df["fighter_1_win_rate"] - df["fighter_2_win_rate"]
+    )
+
+    # Rolling win rate differential
+    df["rolling_win_rate_diff"] = (
+        df[f"fighter_1_win_rate_roll_{ROLLING_WINDOW}"]
+        - df[f"fighter_2_win_rate_roll_{ROLLING_WINDOW}"]
     )
 
     return df
@@ -176,6 +211,7 @@ LINEAR_FEATURES = [
     "win_diff",
     "loss_diff",
     "draw_diff",
+    "win_rate_diff",
 
     # Striking Differences
 

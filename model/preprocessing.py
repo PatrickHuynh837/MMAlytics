@@ -303,6 +303,53 @@ def add_fighter_cumulative_features(df, history):
 
 
 # =========================================================
+# WIN RATE FEATURES
+# =========================================================
+
+def add_rolling_win_rate_features(
+    df,
+    history,
+    window=ROLLING_WINDOW
+):
+    """
+    Calculate prior rolling win rates for each fighter.
+
+    Current fight is excluded using shift(1).
+    min_periods=1 allows fewer observations than the window.
+    """
+
+    history = history.copy()
+
+    history["win"] = (
+        history["fighter"] == history["winner"]
+    ).astype(int)
+
+    history = history.sort_values(
+        ["fighter", "event_date", "fight_id"]
+    )
+
+    history[f"win_rate_roll_{window}"] = (
+        history.groupby("fighter")["win"]
+        .transform(
+            lambda s: s.shift(1).rolling(
+                window=window,
+                min_periods=1
+            ).mean()
+        )
+    )
+
+    feature_columns = [
+        f"win_rate_roll_{window}"
+    ]
+
+    return _merge_fighter_features(
+        df,
+        history,
+        feature_columns
+    )
+
+
+# =========================================================
 # STRIKING FEATURES
 # =========================================================
 

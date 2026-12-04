@@ -284,6 +284,11 @@ df = add_grappling_rolling_features(
     history
 )
 
+df = add_rolling_win_rate_features(
+    df,
+    history
+)
+
 
 # =========================
 # FEATURE ENGINEERING
