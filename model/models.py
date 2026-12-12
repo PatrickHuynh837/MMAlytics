@@ -218,7 +218,9 @@ def run_logistic_regression(
             C=0.001,
             class_weight="balanced",
             max_iter=1000,
-            random_state=42
+            random_state=42,
+            penalty = "l2"
+            
         ),
 
         use_scaler=True
