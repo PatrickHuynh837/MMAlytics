@@ -28,7 +28,7 @@ function Events() {
   useEffect(() => {
     async function fetchEvents() {
       try {
-        const response = await fetch("http://127.0.0.1:8000/events");
+        const response = await fetch("/api/events/");
 
         if (!response.ok) {
           throw new Error(

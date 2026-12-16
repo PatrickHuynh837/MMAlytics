@@ -1,0 +1,33 @@
+# API
+fastapi==0.124.4
+uvicorn==0.38.0
+
+# Data processing
+numpy==2.3.5
+pandas==2.3.3
+
+# Machine Learning
+scikit-learn==1.8.0
+xgboost==3.3.0
+catboost==1.2.10
+lightgbm==4.6.0
+
+# Model interpretability
+shap==0.54.1
+
+# Database
+SQLAlchemy==2.0.45
+psycopg==3.3.2
+psycopg-binary==3.3.2
+
+# Web scraping
+beautifulsoup4==4.14.3
+lxml==6.0.2
+requests==2.32.5
+playwright==1.60.0
+
+# Visualization
+matplotlib==3.10.8
+
+# Environment variables
+python-dotenv==1.2.2

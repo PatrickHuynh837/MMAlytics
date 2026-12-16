@@ -1,0 +1,23 @@
+services:
+
+  # FastAPI Backend
+  backend:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: mmalytics-api
+    env_file:
+      - .env
+    ports:
+      - "8000:8000"
+
+  # React Frontend
+  frontend:
+    build:
+      context: ./client
+      dockerfile: Dockerfile
+    container_name: mmalytics-frontend
+    ports:
+      - "8080:80"
+    depends_on:
+      - backend

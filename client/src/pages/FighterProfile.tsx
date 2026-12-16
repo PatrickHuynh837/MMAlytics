@@ -30,7 +30,7 @@ function FighterProfile() {
       try {
         setLoading(true);
 
-        const res = await fetch("http://127.0.0.1:8000/fighters");
+        const res = await fetch("/api/fighters/");
 
         if (!res.ok) {
           throw new Error(

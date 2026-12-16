@@ -67,7 +67,7 @@ function FightDetails() {
         setFight(null);
 
         const response = await fetch(
-          `http://127.0.0.1:8000/fight-details/?fight_url=${encodeURIComponent(
+          `/api/fight-details/?fight_url=${encodeURIComponent(
             fightUrl
           )}`
         );

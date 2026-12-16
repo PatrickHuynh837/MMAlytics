@@ -42,7 +42,7 @@ setFights([]);
 
   try {
     const apiUrl =
-      `http://127.0.0.1:8000/fights/?event_url=${encodeURIComponent(eventUrl)}`;
+      `/api/fights/?event_url=${encodeURIComponent(eventUrl)}`;
 
     console.log("Fetching fights from:", apiUrl);
 
